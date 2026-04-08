@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+
+<title>Supply Chain Dashboard</title>
+
+<script src="https://unpkg.com/ethers@5.7.2/dist/ethers.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs/qrcode.min.js"></script>
+
+<style>
+
+body{
+margin:0;
+font-family:Arial;
+background:#bbc7df;
+}
+
+/* NAVBAR */
+
+.navbar{
+background:#00070e;
+color:rgb(193, 46, 119);
+display:flex;
+justify-content:space-between;
+align-items:center;
+padding:15px 30px;
+}
+
+.logo{
+font-size:20px;
+font-weight:bold;
+}
+
+.navbar button{
+background:#1b1919;
+border:none;
+padding:10px 16px;
+cursor:pointer;
+border-radius:8px;
+}
+
+/* LAYOUT */
+
+.container{
+display:grid;
+grid-template-columns:250px 1fr;
+height:100vh;
+}
+
+/* SIDEBAR */
+
+.sidebar{
+background:#232f3e;
+color:rgb(210, 45, 42);
+padding:20px;
+}
+
+.sidebar h3{
+margin-top:0;
+}
+
+.sidebar a{
+display:block;
+color:rgb(232, 220, 220);
+text-decoration:none;
+margin:20px 0;
+}
+
+/* MAIN */
+
+.main{
+padding:30px;
+overflow:auto;
+}
+
+/* CARDS */
+
+.cards{
+display:grid;
+grid-template-columns:repeat(3,1fr);
+gap:20px;
+margin-bottom:30px;
+}
+
+.card{
+background:rgb(226, 167, 167);
+padding:20px;
+border-radius:8px;
+box-shadow:0 2px 6px rgba(0,0,0,0.1);
+}
+
+.card h3{
+margin:0;
+}
+
+/* FORMS */
+
+input{
+width:95%;
+padding:10px;
+margin:6px 0;
+border-radius:6px;
+border:1px solid #ccc;
+}
+
+button{
+padding:10px 16px;
+border:none;
+background:#d12b9c;
+color:white;
+border-radius:5px;
+cursor:pointer;
+}
+
+/* TIMELINE */
+
+.timeline{
+margin-top:20px;
+border-left:5px solid #ff9900;
+padding-left:15px;
+}
+
+.event{
+margin-bottom:40px;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="navbar">
+
+<div class="logo">SupplyChain Dashboard</div>
+
+<button onclick="connectWallet()">Connect Wallet</button>
+
+</div>
+
+<div class="container">
+
+<div class="sidebar">
+
+<h3 >Menu</h3>
+
+<a href="#">Dashboard</a><br>
+<a href="#">Add Product</a><br>
+<a href="#">Update Status</a><br>
+<a href="#">Track Product</a><br>
+
+<p id="wallet"></p>
+
+</div>
+
+<div class="main">
+
+<!-- DASHBOARD CARDS -->
+
+<div class="cards">
+
+<div class="card">
+<h3>Total Products</h3>
+<p id="totalProducts">0</p>
+</div>
+
+<div class="card">
+<h3>Products in Transit</h3>
+<p>--</p>
+</div>
+
+<div class="card">
+<h3>Delivered</h3>
+<p>--</p>
+</div>
+
+</div>
+
+<!-- ADD PRODUCT -->
+
+<div class="card">
+
+<h3>Add Product</h3>
+
+<input id="pid" placeholder="Product ID">
+
+<input id="pname" placeholder="Product Name">
+
+<input id="manufacturer" placeholder="Manufacturer">
+
+<button onclick="addProduct()">Add Product</button>
+
+</div>
+
+<!-- UPDATE STATUS -->
+
+<div class="card">
+
+<h3>Update Product Status</h3>
+
+<input id="uid" placeholder="Product ID">
+
+<input id="owner" placeholder="New Owner">
+
+<input id="status" placeholder="Status">
+
+<button onclick="updateStatus()">Update</button>
+
+</div>
+
+<!-- TRACK PRODUCT -->
+
+<div class="card">
+
+<h3>Track Product</h3>
+
+<input id="tid" placeholder="Product ID">
+
+<button onclick="trackProduct()">Track</button>
+
+<p id="result"></p>
+
+<div class="timeline" id="timeline"></div>
+
+<div id="qrcode"></div>
+
+</div>
+
+</div>
+
+</div>
+
+<script>
+
+let contract;
+
+const address = "0x87385E898b97FdD211a08bB044cf2a2e867B2A89";
+
+const abi = [
+	{
+		"inputs": [
+			{
+				"internalType": "uint256",
+				"name": "_id",
+				"type": "uint256"
+			},
+			{
+				"internalType": "string",
+				"name": "_name",
+				"type": "string"
+			},
+			{
+				"internalType": "string",
+				"name": "_manufacturer",
+				"type": "string"
+			}
+		],
+		"name": "addProduct",
+		"outputs": [],
+		"stateMutability": "nonpayable",
+		"type": "function"
+	},
+	{
+		"inputs": [
+			{
+				"internalType": "uint256",
+				"name": "_id",
+				"type": "uint256"
+			}
+		],
+		"name": "getHistory",
+		"outputs": [
+			{
+				"components": [
+					{
+						"internalType": "string",
+						"name": "owner",
+						"type": "string"
+					},
+					{
+						"internalType": "string",
+						"name": "status",
+						"type": "string"
+					},
+					{
+						"internalType": "uint256",
+						"name": "timestamp",
+						"type": "uint256"
+					}
+				],
+				"internalType": "struct SupplyChain.History[]",
+				"name": "",
+				"type": "tuple[]"
+			}
+		],
+		"stateMutability": "view",
+		"type": "function"
+	},
+	{
+		"inputs": [
+			{
+				"internalType": "uint256",
+				"name": "_id",
+				"type": "uint256"
+			}
+		],
+		"name": "getProduct",
+		"outputs": [
+			{
+				"components": [
+					{
+						"internalType": "uint256",
+						"name": "id",
+						"type": "uint256"
+					},
+					{
+						"internalType": "string",
+						"name": "name",
+						"type": "string"
+					},
+					{
+						"internalType": "string",
+						"name": "manufacturer",
+						"type": "string"
+					},
+					{
+						"internalType": "string",
+						"name": "currentOwner",
+						"type": "string"
+					},
+					{
+						"internalType": "string",
+						"name": "status",
+						"type": "string"
+					}
+				],
+				"internalType": "struct SupplyChain.Product",
+				"name": "",
+				"type": "tuple"
+			}
+		],
+		"stateMutability": "view",
+		"type": "function"
+	},
+	{
+		"inputs": [
+			{
+				"internalType": "uint256",
+				"name": "",
+				"type": "uint256"
+			},
+			{
+				"internalType": "uint256",
+				"name": "",
+				"type": "uint256"
+			}
+		],
+		"name": "productHistory",
+		"outputs": [
+			{
+				"internalType": "string",
+				"name": "owner",
+				"type": "string"
+			},
+			{
+				"internalType": "string",
+				"name": "status",
+				"type": "string"
+			},
+			{
+				"internalType": "uint256",
+				"name": "timestamp",
+				"type": "uint256"
+			}
+		],
+		"stateMutability": "view",
+		"type": "function"
+	},
+	{
+		"inputs": [
+			{
+				"internalType": "uint256",
+				"name": "",
+				"type": "uint256"
+			}
+		],
+		"name": "products",
+		"outputs": [
+			{
+				"internalType": "uint256",
+				"name": "id",
+				"type": "uint256"
+			},
+			{
+				"internalType": "string",
+				"name": "name",
+				"type": "string"
+			},
+			{
+				"internalType": "string",
+				"name": "manufacturer",
+				"type": "string"
+			},
+			{
+				"internalType": "string",
+				"name": "currentOwner",
+				"type": "string"
+			},
+			{
+				"internalType": "string",
+				"name": "status",
+				"type": "string"
+			}
+		],
+		"stateMutability": "view",
+		"type": "function"
+	},
+	{
+		"inputs": [
+			{
+				"internalType": "uint256",
+				"name": "_id",
+				"type": "uint256"
+			},
+			{
+				"internalType": "string",
+				"name": "_owner",
+				"type": "string"
+			},
+			{
+				"internalType": "string",
+				"name": "_status",
+				"type": "string"
+			}
+		],
+		"name": "updateStatus",
+		"outputs": [],
+		"stateMutability": "nonpayable",
+		"type": "function"
+	}
+];
+
+/* CONNECT WALLET */
+
+async function connectWallet(){
+
+await window.ethereum.request({method:'eth_requestAccounts'});
+
+const provider = new ethers.providers.Web3Provider(window.ethereum);
+
+const signer = provider.getSigner();
+
+contract = new ethers.Contract(address,abi,signer);
+
+const wallet = await signer.getAddress();
+
+document.getElementById("wallet").innerText="Wallet: "+wallet;
+
+}
+
+/* ADD PRODUCT */
+
+async function addProduct(){
+
+let id = document.getElementById("pid").value;
+
+let name = document.getElementById("pname").value;
+
+let manu = document.getElementById("manufacturer").value;
+
+const tx = await contract.addProduct(id,name,manu);
+
+await tx.wait();
+
+alert("Product Added");
+
+}
+
+/* UPDATE STATUS */
+
+async function updateStatus(){
+
+let id = document.getElementById("uid").value;
+
+let owner = document.getElementById("owner").value;
+
+let status = document.getElementById("status").value;
+
+const tx = await contract.updateStatus(id,owner,status);
+
+await tx.wait();
+
+alert("Status Updated");
+
+}
+
+/* TRACK PRODUCT */
+
+async function trackProduct(){
+
+let id = document.getElementById("tid").value;
+
+let data = await contract.getProduct(id);
+
+document.getElementById("result").innerHTML=
+
+"Name: "+data.name+"<br>"+
+"Manufacturer: "+data.manufacturer+"<br>"+
+"Owner: "+data.currentOwner+"<br>"+
+"Status: "+data.status;
+
+generateQR(id);
+
+}
+
+/* QR */
+
+function generateQR(id){
+
+document.getElementById("qrcode").innerHTML="";
+
+new QRCode(document.getElementById("qrcode"),{
+
+text:"Product ID: "+id,
+
+width:120,
+
+height:120
+
+});
+
+}
+
+</script>
+
+</body>
+
+</html>
